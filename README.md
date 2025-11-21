@@ -136,10 +136,6 @@ All properties predicted using trained neural networks:
 2. **Young's Modulus**: Via E/G ratio using dissociation energy correlations
 3. **Temperatures**: Direct neural network predictions from composition
 
-## Author
-
-**Tony Zaayter**
-
 ## License
 
 This project is for research and educational purposes.
@@ -179,3 +175,4 @@ Renvoie une génération aléatoire de la taille donnée.
 Renvoie la génération suivante.
 - `evolution(self, generation, N)`  
 Renvoie la génération obtenue après N cycles à partir de la génération donnée.
+
