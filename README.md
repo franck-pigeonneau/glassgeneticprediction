@@ -18,13 +18,12 @@ This genetic algorithm optimizes glass compositions by finding combinations of o
 numpy
 pandas
 tensorflow
-```
+matplotlib
+molmass
+seaborn
+sklearn
 
-Install dependencies:
-```bash
-pip install numpy pandas tensorflow
 ```
-
 ## File Structure
 
 ### Core Files
@@ -175,4 +174,5 @@ Renvoie une génération aléatoire de la taille donnée.
 Renvoie la génération suivante.
 - `evolution(self, generation, N)`  
 Renvoie la génération obtenue après N cycles à partir de la génération donnée.
+
 
