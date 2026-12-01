@@ -1,0 +1,9 @@
+numpy
+pandas
+tensorflow
+matplotlib
+molmass
+seaborn
+scikit-learn
+keras
+optuna
