@@ -10,7 +10,6 @@ This genetic algorithm optimizes glass compositions by finding combinations of o
 - **Glass Transition Temperature (Tg)**: Annealing temperature
 - **Melting Temperature (Tmelt)**: Temperature at log(η)=1
 - **Softening Temperature (Tsoft)**: Softening point
-- **Liquidus Temperature (Tliq)**: Crystallization temperature
 
 ## Requirements
 
@@ -30,7 +29,6 @@ sklearn
 - **`algo_genetique.py`** - Main genetic algorithm implementation
 - **`glassdata.py`** - Glass data loading and processing class
 - **`network.py`** - Neural network wrapper for property predictions
-- **`display_top_compositions.py`** - Results visualization tool
 - **`dissociationenergy.csv`** - Required data for Young's modulus calculations
 
 ### Neural Network Models (`Models/`)
@@ -40,7 +38,6 @@ Pre-trained neural networks for property prediction:
 - `nnTannealing3c20.h5` - Glass transition temperature
 - `nnTmelt3c20.h5` - Melting temperature
 - `nnTsoft3c20.h5` - Softening temperature
-- `nnTliq4c32.h5` - Liquidus temperature
 
 ### Training Datasets (`DataBase/`)
 Historical glass composition and property data:
@@ -49,7 +46,6 @@ Historical glass composition and property data:
 - `Tannealing20oxides.csv` - Glass transition temperature data
 - `Tmelt19oxides.csv` - Melting temperature data
 - `Tsoft20oxides.csv` - Softening temperature data
-- `Tliqclean.csv` - Liquidus temperature data
 
 ## Usage
 
@@ -107,8 +103,6 @@ fitness = 0.25 * density_score + 0.25 * modulus_score + 0.125 * tg_score +
 - Young's modulus: 20-120 GPa  
 - Glass transition temp: 400-1000 K
 - Melting temperature: 1000-2000 K
-- Softening temperature: 800-1200 K
-- Liquidus temperature: 1000-1800 K
 
 ## Output Files
 
