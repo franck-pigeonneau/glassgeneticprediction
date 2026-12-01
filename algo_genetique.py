@@ -5,21 +5,18 @@ This module implements a genetic algorithm to optimize glass compositions based 
 predicted physical properties (density, Young's modulus, glass transition temperature,
 and melting temperature) using pre-trained neural network models.
 
-Author: Tony Zaayter
+Authors: CEMEF
 """
 
 import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
-import seaborn as sns
 from random import randint
-import os
 import logging
 
 # Custom modules for glass data and neural networks
 from glassdata import GlassData
 from network import NeuralNetwork
-import pandas as pd
 
 # =============================================================================
 # GLOBAL CONFIGURATION PARAMETERS
@@ -30,33 +27,33 @@ import pandas as pd
 PROPERTY_WEIGHTS = [0.2, 0.3, 0.2, 0.3]  # Relative importance of each property
 MINIMIZE_PROPERTIES = [True, False,True,True]  # True=minimize, False=maximize
 # Property constraints in physical units [density, Young's modulus, glass transition temp, melting temp]
-PENALTY_MIN = [2300.0, 60.0, 823.0, 1473.0]  # Lower bounds: reasonable glass properties
-PENALTY_MAX = [2600.0, 120.0, 1200.0, 1773.0]  # Upper bounds: target property ranges
+PENALTY_MIN = [2300.0, 80.0, 723.0, 1473.0]  # Lower bounds: reasonable glass properties
+PENALTY_MAX = [2500.0, 110.0, 873.0, 1573.0]  # Upper bounds: target property ranges
 
 # Genetic Algorithm Parameters
-N_GENERATIONS = 20  # Number of evolution generations
-N_POPULATION = 1000  # Population size per generation
+N_GENERATIONS=30 # Number of evolution generations
+N_POPULATION = 2000  # Population size per generation
 
 # Population Dynamics Rates
-SURVIVOR_RATE = 0.1  # Fraction of best individuals carried forward
-PARENT_RATE = 0.5    # Fraction eligible for reproduction
-CHILD_RATE = 0.7     # Fraction of new population from reproduction
-MUTATION_RATE = 0.1  # Fraction of population to mutate
+SURVIVOR_RATE = 0.2834  # Fraction of best individuals carried forward
+PARENT_RATE = 0.436    # Fraction eligible for reproduction
+CHILD_RATE = 0.5111     # Fraction of new population from reproduction
+MUTATION_RATE = 0.423  # Fraction of population to mutate
 IMMIGRATION_RATE = 1 - SURVIVOR_RATE - CHILD_RATE  # Random new individuals
 
 # Selection Strategy Configuration  
 SELECTION_STRATEGIES = ['2by2', 'tournament']
-N_TOURNAMENT = 5  # Tournament size for tournament selection
+N_TOURNAMENT = 3  # Tournament size for tournament selection
 SELECTION_STRATEGY = SELECTION_STRATEGIES[0]  # Use tournament selection
 
 # Mutation Parameters
-MUTATION_EPSILON = 0.05  # Mutation step size
+MUTATION_EPSILON = 0.1531  # Mutation step size
 
 # Crossover Parameters
 # α = 0.5: Recommended 
 # α = 0.3: More conservative, faster convergence
 # α = 0.7: More exploratory, slower convergence
-BLX_ALPHA = 0.5  # Alpha parameter for BLX-alpha crossover
+BLX_ALPHA = 0.3776  # Alpha parameter for BLX-alpha crossover
 
 # Derived Parameters (calculated from above)
 N_PARENTS = int(PARENT_RATE * N_POPULATION)
@@ -64,20 +61,53 @@ N_CHILDREN = int(CHILD_RATE * N_POPULATION)
 N_MUTANTS = int(MUTATION_RATE * N_POPULATION)
 
 # Available Materials (subset of 20 possible oxides)
-AVAILABLE_MATERIALS = ['SiO2','Al2O3','MgO','CaO','BaO','Na2O','K2O','Li2O','ZnO','La2O3','TiO2']
+AVAILABLE_MATERIALS = ['SiO2',
+                       'Al2O3',
+                       'MgO',
+                       'CaO',
+                       'BaO',
+                       'Na2O',
+                       'K2O',
+                       'Li2O',
+                       'ZnO',
+                       #'La2O3',
+                       'TiO2',
+                       'ZrO2']
+
+# AVAILABLE_MATERIALS = ['SiO2',
+#                        'B2O3',
+#                        'Al2O3',
+#                        'MgO',
+#                        'CaO',
+#                        'BaO',
+#                        'Li2O',
+#                        'Na2O',
+#                        'K2O',
+#                        'ZnO',
+#                         'SrO',
+#                         'PbO',
+#                         'Fe2O3',
+#                         'Y2O3',
+#                         'La2O3',
+#                         'TiO2',
+#                         'GeO2',
+#                         'ZrO2',
+#                         'P2O5',
+#                         'V2O5'
+#                         ]
 
 # Composition Constraints Configuration
 # Define minimum and maximum constraints for glass composition
 # Set 'min' or 'max' to None if no constraint is needed for that direction
 COMPOSITION_CONSTRAINTS = {
-    'SiO2': {'min': 0.5, 'max': None},     # At least 50% silica (glass former)
-    'Na2O': {'min': 0.1, 'max': None},    # At least 10% sodium oxide (flux)
+    'SiO2': {'min': 0.55, 'max': None},     # At least 50% silica (glass former)
+    #'Na2O': {'min': 0.1, 'max': None},    # At least 10% sodium oxide (flux)
     # Add more constraints as needed:
     # 'Al2O3': {'min': 0.05, 'max': 0.3},  # Example: 5-30% alumina for workability
     # 'CaO': {'min': None, 'max': 0.15},   # Example: max 15% lime to avoid devitrification
     # 'MgO': {'min': 0.02, 'max': 0.25},   # Example: 2-25% magnesia for durability
     # 'K2O': {'min': None, 'max': 0.05},   # Example: max 5% potash
-    # 'Li2O': {'min': 0.01, 'max': 0.2},   # Example: 1-20% lithia
+    'Li2O': {'min': None, 'max': 0.01},   # Example: 1-20% lithia
     # 'ZnO': {'min': None, 'max': 0.1},    # Example: max 10% zinc oxide
 }
 
@@ -93,14 +123,68 @@ PROPERTY_INDICES = {
 # Domain Knowledge for Glass Properties (20 oxides)
 # Used in case of default crossover
 # Boolean masks indicating which oxides affect which properties
-FLUX_OXIDES = [False, False, False, True, True, False, False, True, True, 
-               False, False, False, False, False, False, False, False, False, False, False]  # Lower Tm
+FLUX_OXIDES = [False, 
+               False, 
+               False, 
+               False, 
+               False, 
+               False, 
+               True, 
+               True, 
+               True, 
+               False, 
+               False, 
+               False, 
+               True, 
+               False, 
+               False, 
+               False, 
+               False, 
+               False, 
+               False, 
+               False]  # Lower Tm
 
-DURABILITY_OXIDES = [True, False, True, False, False, False, False, False, False, 
-                     False, False, False, False, False, False, False, False, False, False, False]  # Increase E
+DURABILITY_OXIDES = [True, 
+                     False, 
+                     True, 
+                     True, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     False, 
+                     True, 
+                     False, 
+                     False]  # Increase E
 
-OTHER_OXIDES = [False, False, False, False, False, False, False, False, False, True, 
-                False, False, False, False, False, True, False, False, False, False]  # Special handling
+OTHER_OXIDES = [False, 
+                False, 
+                False, 
+                False, 
+                False, 
+                False, 
+                False, 
+                False, 
+                False, 
+                True, 
+                False, 
+                False, 
+                False, 
+                False, 
+                False, 
+                True, 
+                False, 
+                False, 
+                False, 
+                False]  # Special handling
 
 # =============================================================================
 # GENETIC ALGORITHM FUNCTIONS
@@ -140,7 +224,7 @@ def parent_choice(parents, strategy):
     # Fallback: random selection
     random_selection = np.array([parents[i] for i in np.random.choice(N_PARENTS, N_CHILDREN * 2)])
     return (np.array(random_selection[N_CHILDREN:]), np.array(random_selection[:N_CHILDREN]))
-
+#end parent_choice
 
 def default_population_selection(generation):
     """
@@ -159,7 +243,7 @@ def default_population_selection(generation):
     dads, moms = parent_choice(generation[:N_PARENTS], SELECTION_STRATEGY)
     
     return survivors, dads, moms 
-
+#end default_population_selection
 
 def default_crossover(mom, dad):
     """
@@ -211,6 +295,7 @@ def default_crossover(mom, dad):
     
     return children
 
+#end default_crossover
 
 def blx_alpha_crossover(mom, dad):
     """
@@ -264,7 +349,7 @@ def blx_alpha_crossover(mom, dad):
             children[i, :composition_size] = 1.0 / composition_size
     
     return children
-
+# end blx_alpha_crossover
 
 def default_mutation(mutants, x_min, x_max):
     """
@@ -296,7 +381,7 @@ def default_mutation(mutants, x_min, x_max):
             mutants[j, oxide_lose] -= MUTATION_EPSILON
     
     return mutants
-
+#end default_mutation
 
 def vector_mutation(mutants, x_min, x_max):
     """
@@ -334,6 +419,8 @@ def vector_mutation(mutants, x_min, x_max):
             mutants[j, :20] = mutants[j, :20] / np.sum(mutants[j, :20])
     
     return mutants
+#end vector_mutation
+
 
 # =============================================================================
 # EVOLUTION MODEL CLASS
@@ -374,6 +461,7 @@ class EvolutionModel:
         self.crossover = None
         self.mutation = None
         self.population_selection = None
+    #end __init__
     
     def load(self):
         """
@@ -420,6 +508,7 @@ class EvolutionModel:
         except Exception as e:
             print(f"Error loading data/models: {e}")
             raise
+    #end load
     
     def _load_density_model(self):
         """Load density dataset and molar volume neural network model."""
@@ -436,12 +525,12 @@ class EvolutionModel:
         
         # Load molar volume neural network
         print("  Loading molar volume neural network...")
-        architecture = [20, 20, 20]
+        architecture = [20,20,20]
         self.nn_molar_volume = NeuralNetwork(self.db_density.noxide, architecture, 'gelu', 'linear')
         self.nn_molar_volume.compile(3e-4)
         self.nn_molar_volume.ArchName(architecture)
-        model_path = f'Models/nnmolarvol{self.nn_molar_volume.namearch}.h5'
-        self.nn_molar_volume.load(model_path)
+        model_path = f'Models/nnmolarvol{self.nn_molar_volume.namearch}'
+        self.nn_molar_volume.load(model_path,True)
         self.nn_molar_volume.info()
     
     def _load_youngs_modulus_model(self):
@@ -460,17 +549,17 @@ class EvolutionModel:
         for i in range(self.db_youngs_modulus.nsample):
             G[i] = np.sum(self.dissociation_data['G'].values * self.db_youngs_modulus.x[i, :])
         
-        self.db_youngs_modulus.y = self.db_youngs_modulus.y / (2.0 * G)
+        self.db_youngs_modulus.y = self.db_youngs_modulus.y/(2.*G)
         self.db_youngs_modulus.normalize_y()
         
         # Load E/G neural network
         print("  Loading Young's modulus neural network...")
-        architecture = [20, 20, 20]
+        architecture = [20,20,20]
         self.nn_youngs_modulus = NeuralNetwork(self.db_youngs_modulus.noxide, architecture, 'gelu', 'linear')
         self.nn_youngs_modulus.compile(1e-4)
         self.nn_youngs_modulus.ArchName(architecture)
-        model_path = f'Models/nnEsG{self.nn_youngs_modulus.namearch}.h5'
-        self.nn_youngs_modulus.load(model_path)
+        model_path = f'Models/nnEsG{self.nn_youngs_modulus.namearch}'
+        self.nn_youngs_modulus.load(model_path,True)
         self.nn_youngs_modulus.info()
     
     def _load_glass_transition_model(self):
@@ -482,13 +571,13 @@ class EvolutionModel:
         
         # Load glass transition temperature neural network
         print("  Loading glass transition temperature neural network...")
-        architecture = [20, 20, 20]
+        architecture = [20,20,20]
         self.nn_glass_transition = NeuralNetwork(self.db_glass_transition.noxide, architecture, 'gelu', 'linear')
         self.nn_glass_transition.compile(3e-4)
         self.nn_glass_transition.ArchName(architecture)
         self.nn_glass_transition.info()
-        model_path = f'Models/nn{self.db_glass_transition.nameproperty}{self.nn_glass_transition.namearch}.h5'
-        self.nn_glass_transition.load(model_path)
+        model_path = f'Models/nn{self.db_glass_transition.nameproperty}{self.nn_glass_transition.namearch}'
+        self.nn_glass_transition.load(model_path,True)
     
     def _load_melting_temp_model(self):
         """Load melting temperature dataset and neural network model."""
@@ -500,12 +589,12 @@ class EvolutionModel:
         
         # Load melting temperature neural network
         print("  Loading melting temperature neural network...")
-        architecture = [20, 20, 20]
+        architecture = [20,20,20]
         self.nn_melting_temp = NeuralNetwork(self.db_melting_temp.noxide, architecture, 'gelu', 'linear')
         self.nn_melting_temp.compile(3e-4)
         self.nn_melting_temp.ArchName(architecture)
-        model_path = f'Models/nn{self.db_melting_temp.nameproperty}{self.nn_melting_temp.namearch}.h5'
-        self.nn_melting_temp.load(model_path)
+        model_path = f'Models/nn{self.db_melting_temp.nameproperty}{self.nn_melting_temp.namearch}'
+        self.nn_melting_temp.load(model_path,True)
         self.nn_melting_temp.info()
     
     def _load_liquidus_temp_model(self):
@@ -518,8 +607,8 @@ class EvolutionModel:
         
         # Load liquidus temperature neural network
         print("  Loading liquidus temperature neural network...")
-        architecture = [32, 32, 32, 32]
-        self.nn_liquidus_temp = NeuralNetwork(self.db_liquidus_temp.noxide, architecture, 'gelu', 'linear')
+        architecture = [32,32,32,32]
+        self.nn_liquidus_temp = NeuralNetwork(self.db_liquidus_temp.noxide, architecture, 'relu', 'linear')
         self.nn_liquidus_temp.compile(3e-4)
         self.nn_liquidus_temp.ArchName(architecture)
         model_path = 'Models/nnTsoft3c20.h5'  # Hardcoded path as in original
@@ -589,54 +678,51 @@ class EvolutionModel:
         normalized = np.clip(normalized, 0.0, 1.0)
         
         return normalized
-    
+
     def calculate_fitness(self, normalized_properties):
         """
-        Calculate fitness score from normalized properties.
-        
-        Uses global weights and minimization flags to combine properties
-        into a single fitness score. Fitness is bounded to [0,1] range.
-        
-        Args:
-            normalized_properties (np.ndarray): Properties normalized to [0,1]
-            
-        Returns:
-            float: Fitness score in [0,1] range (higher = better)
+        Calcule la fitness avec des pénalités progressives (Soft Constraints).
         """
-        # Ensure properties are in [0,1] range
+        # 1. Calcul du score de base (optimisation des propriétés)
+        base_score = 0.0
         normalized_properties = np.clip(normalized_properties, 0.0, 1.0)
         
-        fitness_score = 0.0
+        for i in range(len(PROPERTY_WEIGHTS)):
+            weight = PROPERTY_WEIGHTS[i]
+            if weight > 0:
+                if MINIMIZE_PROPERTIES[i]:
+                    contribution = (1.0 - normalized_properties[i]) * weight
+                else:
+                    contribution = normalized_properties[i] * weight
+                base_score += contribution
+
+        # 2. Application des Pénalités (Soft Constraints)
+        penalty_factor = 1.0
         
-        # Check if properties are within penalty bounds (if enabled)
-        within_bounds = True
         if self.penalty_min_normalized is not None and self.penalty_max_normalized is not None:
-            within_bounds = (
-                np.all(self.penalty_min_normalized <= normalized_properties) and 
-                np.all(self.penalty_max_normalized >= normalized_properties)
-            )
-        
-        if within_bounds:
-            for i in range(len(PROPERTY_WEIGHTS)):
-                weight = PROPERTY_WEIGHTS[i]
-                if weight > 0:  # Only calculate for weighted properties
-                    if MINIMIZE_PROPERTIES[i]:
-                        # For minimization: lower normalized value = higher fitness contribution
-                        contribution = (1.0 - normalized_properties[i]) * weight
-                    else:
-                        # For maximization: higher normalized value = higher fitness contribution
-                        contribution = normalized_properties[i] * weight
-                    fitness_score += contribution
-        
-        # Ensure fitness is in [0,1] range
-        fitness_score = np.clip(fitness_score, 0.0, 1.0)
-        
-        return fitness_score
-    
+            # On vérifie chaque propriété
+            for i in range(len(normalized_properties)):
+                violation = 0.0
+                val = normalized_properties[i]
+                min_bound = self.penalty_min_normalized[i]
+                max_bound = self.penalty_max_normalized[i]
+                
+                # Si en dessous du min
+                if val < min_bound:
+                    violation = min_bound - val
+                # Si au dessus du max
+                elif val > max_bound:
+                    violation = val - max_bound
+                if violation > 0:
+                    penalty_factor *= np.exp(-10.0 * violation) 
+
+        final_fitness = base_score * penalty_factor
+        return final_fitness
+
     def calculate_fitness_population(self, normalized_properties):
         """Apply fitness calculation to entire population."""
         return np.apply_along_axis(self.calculate_fitness, 1, normalized_properties)
-    
+
     def evaluate_population(self, compositions):
         """
         Calculate properties and fitness for a population of compositions.
@@ -656,11 +742,11 @@ class EvolutionModel:
         sorted_population = population_info[population_info[:, -1].argsort()][::-1]
         
         return sorted_population
-    
+
     def update_population_properties(self, generation):
         """Recalculate properties and fitness for existing population."""
         return self.evaluate_population(generation[:, :20])  # First 20 columns are compositions
-    
+
     def create_random_population(self, size):
         """
         Generate random population within composition constraints.
@@ -673,7 +759,7 @@ class EvolutionModel:
         """
         compositions, _ = self.db_density.better_random_composition(size, self.x_min, self.x_max)
         return self.evaluate_population(compositions)
-    
+
     def evolve_generation(self, current_generation):
         """
         Create next generation through selection, reproduction, and immigration.
@@ -699,29 +785,38 @@ class EvolutionModel:
         
         # Evaluate and sort new generation
         return self.update_population_properties(new_generation)
-    
+
     def run_evolution(self, initial_generation, num_generations):
         """
-        Run genetic algorithm for specified number of generations.
-        
-        Args:
-            initial_generation (np.ndarray): Starting population
-            num_generations (int): Number of generations to evolve
-            
-        Returns:
-            np.ndarray: Final evolved population
+        Run genetic algorithm and track fitness history.
+        Returns: (final_population, history_df)
         """
         current_generation = initial_generation
+        history = [] # Liste pour stocker les données
         
         print(f"Running evolution for {num_generations} generations...")
         for generation in range(num_generations):
             current_generation = self.evolve_generation(current_generation)
             
-            # Progress reporting
+            # Récupération des stats
             best_fitness = current_generation[0, -1]
-            print(f"  Generation {generation + 1}/{num_generations}: Best fitness = {best_fitness:.4f}")
+            mean_fitness = np.mean(current_generation[:, -1])
+            
+            # Stockage
+            history.append({
+                'generation': generation + 1,
+                'best_fitness': best_fitness,
+                'mean_fitness': mean_fitness
+            })
+            
+            # Progress reporting (toutes les 10 gen pour ne pas spammer)
+            if (generation + 1) % 10 == 0:
+                print(f"  Generation {generation + 1}/{num_generations}: Best = {best_fitness:.4f} | Mean = {mean_fitness:.4f}")
         
-        return current_generation
+        # Conversion en DataFrame Pandas pour faciliter le traçage
+        history_df = pd.DataFrame(history)
+        
+        return current_generation, history_df
 
 # =============================================================================
 # UTILITY FUNCTIONS
@@ -878,7 +973,30 @@ def setup_logging():
         ]
     )
 
-
+def plot_fitness_history(history_df, filename='fitness_convergence.png'):
+    """
+    Plots the evolution of fitness scores over generations.
+    """
+    plt.figure(figsize=(10, 6))
+    
+    # ... (Le code de traçage reste le même) ...
+    plt.plot(history_df['generation'], history_df['best_fitness'], label='Best Fitness', color='blue')
+    plt.plot(history_df['generation'], history_df['mean_fitness'], label='Average Fitness', color='orange', linestyle='--')
+    
+    plt.title('Convergence of Genetic Algorithm')
+    plt.xlabel('Generation')
+    plt.ylabel('Fitness Score')
+    plt.grid(True)
+    plt.legend()
+    
+    # 1. On sauvegarde quand même une copie (c'est toujours utile)
+    # IMPORTANT : Toujours faire savefig AVANT show
+    plt.savefig(filename, dpi=300)
+    print(f"  ✓ Convergence plot saved to '{filename}'")
+    
+    # 2. On affiche la fenêtre à l'écran
+    print("  ✓ Displaying plot window... (Close window to finish script)")
+    plt.show()
 # =============================================================================
 # MAIN EXECUTION
 # =============================================================================
@@ -947,9 +1065,18 @@ def main():
     
     # Run evolution
     print(f"\n5. Running genetic algorithm evolution...")
-    final_population = evolution_model.run_evolution(initial_population, N_GENERATIONS)
+    # MODIFICATION ICI : On récupère deux variables maintenant
+    final_population, history_df = evolution_model.run_evolution(initial_population, N_GENERATIONS)
     final_best_fitness = final_population[0, -1]
     
+    # Save history to CSV (Pour comparer tes versions plus tard !)
+    history_df.to_csv('fitness_history.csv', index=False)
+    print("  ✓ Fitness history saved to 'fitness_history.csv'")
+
+    # Plot convergence
+    plot_fitness_history(history_df)
+
+    # ... (Suite du code existant : Display results summary) ...
     # Display results summary
     print(f"\n6. Evolution complete!")
     print(f"  Initial best fitness: {initial_best_fitness:.4f}")
